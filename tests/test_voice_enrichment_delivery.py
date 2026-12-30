@@ -101,8 +101,7 @@ async def test_registered_hook_only_adds_model_context_for_trusted_transcripts(
     assert "Hook execution succeeded" in capsys.readouterr().out
     assert result.envelope == envelope
     assert result.payload.prompt == body
-    # The floor host predates transient enrichment; newer hosts must return none.
-    assert not getattr(result, "transient_enrichment_items", ())
+    assert not result.transient_enrichment_items
     if supports_transcripts and is_transcript:
         assert result.payload.model_prompt is not None
         assert result.payload.model_prompt.startswith(f"{payload.model_prompt}\n\n<mindroom_message_context>\n")
