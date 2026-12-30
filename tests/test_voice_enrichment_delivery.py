@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from inspect import signature
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -86,18 +87,22 @@ async def test_registered_hook_only_adds_model_context_for_trusted_transcripts(
     )
     dispatch = PreparedDispatch(envelope.requester_id, context, envelope.target, "test", envelope)
     payload = DispatchPayload(prompt=body, model_prompt=f"Context:\n{body}")
-    result = await runner.apply_message_enrichment(
+    # Newer runners require a turn ID; the installation-floor runner has no such parameter.
+    enrich = runner.apply_message_enrichment
+    turn = {"turn_id": "test-turn"} if "turn_id" in signature(enrich).parameters else {}
+    result = await enrich(
         dispatch,
         payload,
         target_entity_name="helper",
         target_member_names=None,
-        turn_id="test-turn",
+        **turn,
     )
 
     assert "Hook execution succeeded" in capsys.readouterr().out
     assert result.envelope == envelope
     assert result.payload.prompt == body
-    assert not result.transient_enrichment_items
+    # The floor host predates transient enrichment; newer hosts must return none.
+    assert not getattr(result, "transient_enrichment_items", ())
     if supports_transcripts and is_transcript:
         assert result.payload.model_prompt is not None
         assert result.payload.model_prompt.startswith(f"{payload.model_prompt}\n\n<mindroom_message_context>\n")
