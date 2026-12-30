@@ -10,7 +10,6 @@ from types import ModuleType, SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-
 from mindroom.hooks.decorators import get_hook_metadata
 
 
@@ -29,9 +28,9 @@ def _load_hooks_module() -> ModuleType:
 hooks = _load_hooks_module()
 
 
-def _context(body: str) -> SimpleNamespace:
+def _context(body: str, *, voice_transcript: bool) -> SimpleNamespace:
     return SimpleNamespace(
-        envelope=SimpleNamespace(body=body),
+        envelope=SimpleNamespace(body=body, voice_transcript=voice_transcript),
         add_metadata=MagicMock(),
     )
 
@@ -49,11 +48,15 @@ def test_hook_metadata_targets_message_enrichment() -> None:
 @pytest.mark.asyncio
 async def test_voice_transcript_adds_volatile_metadata() -> None:
     """Transcribed audio should carry model-facing uncertainty guidance."""
-    ctx = _context(f"{hooks.VOICE_PREFIX}possible transcription")
+    ctx = _context("possible transcription", voice_transcript=True)
 
     result = await hooks.voice_enrich(ctx)
 
     assert result == []
+    assert "parts of this message transcribed from audio" in hooks.NOTE_TEXT
+    assert "Whisper" not in hooks.NOTE_TEXT
+    assert "Gemini" not in hooks.NOTE_TEXT
+    assert "skill" not in hooks.NOTE_TEXT
     ctx.add_metadata.assert_called_once_with(
         "voice_transcription",
         hooks.NOTE_TEXT,
@@ -61,16 +64,10 @@ async def test_voice_transcript_adds_volatile_metadata() -> None:
     )
 
 
-def test_note_text_explains_transcription_fallback() -> None:
-    """Voice guidance should identify the source and recovery option."""
-    assert "Whisper" in hooks.NOTE_TEXT
-    assert "transcribe" in hooks.NOTE_TEXT
-
-
 @pytest.mark.asyncio
 async def test_plain_text_is_ignored() -> None:
     """Ordinary messages should not receive voice metadata."""
-    ctx = _context("ordinary text")
+    ctx = _context("ordinary text", voice_transcript=False)
 
     result = await hooks.voice_enrich(ctx)
 
